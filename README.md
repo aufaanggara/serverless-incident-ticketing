@@ -1,60 +1,95 @@
-# Serverless Security Incident Ticketing System (Track C)
+# Serverless Security Incident Ticketing System
 
-Sistem tiket insiden keamanan berbasis AWS Serverless (Lambda Function URL, AWS Lambda Python, DynamoDB) untuk proyek individu Komputasi Awan. Dirancang dengan mindset *blue team*: *least privilege*, log terstruktur, dan validasi input.
+Komputasi Awan, Track C (Serverless), AWS Learner Lab, region `us-east-1`
+Muhammad Falah Aufa Anggara, NIM 24/540500/TK/59995
 
-## Architecture
-![Architecture Diagram](docs/architecture.png)
+Sistem tiket insiden keamanan (login mencurigakan, phishing, malware) dengan operasi CRUD lewat HTTPS.
+Dirancang dengan prinsip blue team: akses seminimal mungkin, semua aktivitas tercatat, pola mencurigakan memicu alarm.
 
-Alur data: `Client → Lambda Function URL → AWS Lambda (Python 3.12) → DynamoDB (tabel incidents)`
+- **Video demo:** ISI_LINK_VIDEO_DI_SINI
+- **Repository:** https://github.com/aufaanggara/serverless-incident-ticketing
 
-Garis putus-putus = relasi pendukung (routes, assume LabRole, logging); alarm CloudWatch dan audit CloudTrail diaktifkan pada tahap berikutnya. Kode diagram: [`docs/architecture.mmd`](docs/architecture.png).
+## Arsitektur (as-built)
 
-> **Catatan Learner Lab:** `dynamodb:CreateTable` ditolak untuk role `voclabs` (console, CLI, CloudFormation). Tabel dibuat lewat CLI memakai identitas IAM user `awsstudent`; Lambda tetap berjalan dengan `LabRole`. Endpoint memakai **Lambda Function URL** karena lebih sederhana daripada API Gateway untuk 4 operasi CRUD.
+![Arsitektur](docs/architecture_diagram.png)
 
-## Repository Structure
-```text
-.
-├── docs/
-│   └── architecture.png
-├── evidence/              # screenshot bukti AWS
-├── scripts/               # seluruh perintah deployment (reproducible)
-│   ├── config.sh
-│   ├── 01_create_table.sh
-│   ├── 02_deploy_lambda.sh
-│   ├── 03_function_url.sh
-│   ├── 04_test_crud.sh
-│   ├── 05_monitoring.sh   # tahap lanjutan
-│   └── 99_cleanup.sh
-├── src/lambda_function.py # handler CRUD
-├── tests/test_local.py    # tes lokal tanpa AWS
-└── README.md
+Alur: `Client → Lambda Function URL (HTTPS) → AWS Lambda (Python 3.12) → DynamoDB`.
+Lambda memakai IAM LabRole dan menulis log JSON ke CloudWatch Logs; metric filter + alarm mendeteksi lonjakan input tidak valid.
+
+### Layanan AWS yang dipakai
+
+| Layanan | Peran | Status |
+|---|---|---|
+| Lambda Function URL | Endpoint HTTPS semua route | Dipakai, auth `NONE` saat uji lalu `AWS_IAM` |
+| AWS Lambda (`incident-api`) | Routing, CRUD, validasi, log JSON | Dipakai |
+| DynamoDB (`incidents`) | Penyimpanan, `PAY_PER_REQUEST` | Dipakai |
+| IAM LabRole | Execution role Lambda | Dipakai (izin luas bawaan lab) |
+| CloudWatch Logs, Metrics, Alarm | Log, metric filter `ValidationFailed`, alarm `incident-validation-failed` | Dipakai, alarm terbukti `ALARM` |
+| CloudTrail | Audit API (pada diagram) | Hanya rancangan, tidak didemokan |
+
+## Endpoint API
+
+| Operasi | Method dan path | Sukses / error |
+|---|---|---|
+| Create | `POST /incidents` | 201 / 400 |
+| Read (list) | `GET /incidents` | 200 |
+| Read (satu) | `GET /incidents/{id}` | 200 / 400, 404 |
+| Update | `PUT /incidents/{id}` (title, description, severity, status) | 200 / 400, 404 |
+| Delete | `DELETE /incidents/{id}` | 200 / 400, 404 |
+
+Entitas `incident`: `incident_id` (UUID), `title` (wajib, maks 100), `description` (maks 1000), `severity` (low/medium/high/critical), `status` (open/investigating/resolved), `reported_by`, `created_at`, `updated_at`.
+
+## Struktur repository
+
+```
+src/lambda_function.py   handler CRUD (DynamoDB)
+tests/test_local.py      tes lokal
+scripts/deploy_all.sh    deploy ulang semua resource
+scripts/test_api.sh      uji CRUD dan validasi dengan curl
+scripts/cleanup_all.sh   hapus semua resource
+docs/                    diagram arsitektur dan design brief
+evidence/                screenshot bukti pengujian
 ```
 
-## API Endpoints
-| Method | Endpoint | Fungsi | Sukses | Error |
-| :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/incidents` | Membuat tiket | `201` | `400` |
-| `GET` | `/incidents` | Melihat semua tiket | `200` | |
-| `GET` | `/incidents/{id}` | Detail satu tiket | `200` | `400`, `404` |
-| `PUT` | `/incidents/{id}` | Ubah `title`/`description`/`severity`/`status` | `200` | `400`, `404` |
-| `DELETE` | `/incidents/{id}` | Hapus tiket | `200` | `404` |
+## Langkah deployment
 
-Validasi: `severity` ∈ {low, medium, high, critical}; `status` ∈ {open, investigating, resolved}; `title` wajib (maks. 100); `description` maks. 1000; field tidak dikenal ditolak.
+Sandbox Learner Lab menghapus semua resource saat sesi berakhir, jadi deployment dibuat dapat diulang lewat script.
 
-## Deployment Plan
-Jalankan dari **AWS CloudShell** (region `us-east-1`), setelah `git clone` repo ini. Sandbox menghapus resource saat sesi habis, jadi urutan ini bisa diulang dari nol.
+1. Start Lab, buka AWS Console (us-east-1), lalu buka **CloudShell**.
+2. `git clone https://github.com/aufaanggara/serverless-incident-ticketing.git && cd serverless-incident-ticketing`
+3. `bash scripts/deploy_all.sh` (tabel, Lambda, Function URL, metric filter, alarm).
+4. `bash scripts/test_api.sh` untuk menguji semua route.
+5. Setelah selesai uji, kunci URL: `aws lambda update-function-url-config --function-name incident-api --auth-type AWS_IAM --region us-east-1`
 
-1. `./scripts/01_create_table.sh`: buat tabel DynamoDB `incidents` (PAY_PER_REQUEST). Jika `AccessDenied`, jalankan dengan kredensial `awsstudent` (jangan di-commit).
-2. `./scripts/02_deploy_lambda.sh`: package `src/lambda_function.py`, buat fungsi `incident-api` dengan `LabRole`, env `TABLE_NAME=incidents`.
-3. `./scripts/03_function_url.sh`: buat Lambda Function URL.
-4. `./scripts/04_test_crud.sh`: uji seluruh endpoint CRUD.
-5. (Lanjutan) `./scripts/05_monitoring.sh email@kamu.com`: metric filter, alarm, SNS.
-6. `./scripts/99_cleanup.sh secure` setelah pengujian (Function URL → `AWS_IAM`), atau `all` untuk hapus semuanya.
+**Catatan:** `dynamodb:CreateTable` ditolak untuk role `voclabs`. Solusinya, `deploy_all.sh` membuat tabel lewat fungsi Lambda sementara (`make-table`) yang berjalan dengan LabRole, lalu fungsi itu dihapus.
 
-Tes lokal tanpa AWS: `python3 tests/test_local.py`
+## Pengujian dan bukti (folder `evidence/`)
 
-## Security Notes
-- Tanpa kredensial di kode dan repo; akses memakai execution role.
-- Function URL dengan `Auth type: NONE` bersifat publik, hanya untuk pengujian, lalu diubah ke `AWS_IAM`. Mitigasi lain: validasi input, batas ukuran field, reserved concurrency.
-- Rencana produksi: role khusus dengan izin `PutItem/GetItem/UpdateItem/DeleteItem/Scan` hanya pada tabel `incidents`.
-- Lambda menulis log JSON (`request`, `validation_failed`, `not_found`, `incident_*`) ke CloudWatch sebagai bahan alarm.
+| Bukti | Isi |
+|---|---|
+| `ss1` | Tabel `incidents` dibuat lewat Lambda + LabRole |
+| `ss2` | Function URL aktif, URL tidak ditampilkan |
+| `ss3` | CRUD lengkap: POST, GET list, GET one, PUT, DELETE, lalu 404 |
+| `ss4` | Uji keamanan: severity invalid, field asing, JSON rusak, ID non-UUID, route asing, title terlalu panjang (400/404) |
+| `ss5` | Persistence (data tetap setelah redeploy kode), failure (tabel salah, 500 generik), recovery (200) |
+| `ss6` | Log JSON `validation_failed` di CloudWatch |
+| `ss7` | Alarm `incident-validation-failed` berstatus `ALARM` setelah 10 request invalid |
+| `ss8` | Function URL `AWS_IAM`: request anonim mendapat 403 |
+
+## Keamanan
+
+- Tidak ada access key di kode atau repository; akses lewat execution role.
+- Validasi input: nilai enum, panjang teks, field tidak dikenal, ID non-UUID, JSON rusak. Error internal tidak dibocorkan (500 generik).
+- Pemantauan: log JSON terstruktur, metric filter, alarm.
+- Function URL dibuka publik (`NONE`) hanya saat pengujian, lalu dikunci ke `AWS_IAM`.
+
+## Keterbatasan dan trade-off
+
+- LabRole memberi izin sangat luas. *Least privilege* (role khusus hanya untuk tabel `incidents`) baru rancangan produksi, belum diterapkan.
+- Function URL lebih sederhana dari API Gateway, tetapi tanpa throttling, API key, atau WAF bawaan. Reserved concurrency belum diterapkan.
+- CloudTrail dan notifikasi SNS belum diaktifkan.
+- Endpoint `GET /incidents` memakai `Scan` (maks 100 item), cukup untuk skala tugas, tidak untuk skala besar.
+
+## Cleanup
+
+`bash scripts/cleanup_all.sh` menghapus Lambda, Function URL, tabel DynamoDB, alarm, metric filter, dan log group, lalu menampilkan verifikasi (daftar kosong).
