@@ -6,6 +6,7 @@ aws lambda delete-function-url-config --function-name incident-api --region $R 2
 aws lambda delete-function --function-name incident-api --region $R 2>/dev/null
 aws lambda delete-function --function-name make-table --region $R 2>/dev/null
 aws dynamodb delete-table --table-name incidents --region $R >/dev/null 2>&1
+aws dynamodb wait table-not-exists --table-name incidents --region $R 2>/dev/null
 aws cloudwatch delete-alarms --alarm-names incident-validation-failed --region $R 2>/dev/null
 aws logs delete-metric-filter --log-group-name /aws/lambda/incident-api --filter-name ValidationFailed --region $R 2>/dev/null
 aws logs delete-log-group --log-group-name /aws/lambda/incident-api --region $R 2>/dev/null
