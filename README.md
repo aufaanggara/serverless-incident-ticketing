@@ -6,7 +6,7 @@ Muhammad Falah Aufa Anggara, NIM 24/540500/TK/59995
 Sistem tiket insiden keamanan (login mencurigakan, phishing, malware) dengan operasi CRUD lewat HTTPS.
 Dirancang dengan prinsip blue team: akses seminimal mungkin, semua aktivitas tercatat, pola mencurigakan memicu alarm.
 
-- **Video demo:** ISI_LINK_VIDEO_DI_SINI
+- **Video demo:** https://drive.google.com/drive/folders/1tax7RgaBC4AKvI-j2LC71MuNXcvwWDmF?usp=sharing
 - **Repository:** https://github.com/aufaanggara/serverless-incident-ticketing
 
 ## Arsitektur (as-built)
