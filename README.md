@@ -75,6 +75,8 @@ Sandbox Learner Lab menghapus semua resource saat sesi berakhir, jadi deployment
 | `ss6` | Log JSON `validation_failed` di CloudWatch |
 | `ss7` | Alarm `incident-validation-failed` berstatus `ALARM` setelah 10 request invalid |
 | `ss8` | Function URL `AWS_IAM`: request anonim mendapat 403 |
+| `ss9` | Deploy ulang dari nol dengan `deploy_all.sh` lalu `test_api.sh` lolos (reproducible) |
+| `ss10` | Verifikasi cleanup: tabel DynamoDB kosong, tidak ada fungsi `incident*` |
 
 ## Keamanan
 
