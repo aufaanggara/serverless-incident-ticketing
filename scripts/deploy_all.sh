@@ -56,6 +56,7 @@ sleep 8
 curl -s "$URL"; echo
 
 echo "[4/5] Metric filter dan alarm CloudWatch"
+aws logs create-log-group --log-group-name /aws/lambda/$FN --region $REGION 2>/dev/null || true
 aws logs put-metric-filter --log-group-name /aws/lambda/$FN --filter-name ValidationFailed \
   --filter-pattern '"validation_failed"' \
   --metric-transformations metricName=ValidationFailed,metricNamespace=IncidentAPI,metricValue=1 --region $REGION
